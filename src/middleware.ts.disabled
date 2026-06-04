@@ -1,0 +1,63 @@
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const token = request.cookies.get('account_verification_token')?.value;
+  const roleGroup = request.cookies.get('is_agreement_agreed')?.value;
+  const isCOP = request.cookies.get('isCOP')?.value === 'true'; // Access the value of is_agreement_agreed
+
+  console.log("role id", roleGroup);
+  console.log("COP Member:", isCOP);
+
+  if (!token && pathname !== '/') {
+    const loginUrl = new URL('/', request.url);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Check if the user is authenticated (token exists)
+  if (token && !roleGroup && pathname !== '/') {
+    const loginUrl = new URL('/', request.url);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  if (pathname.startsWith('/users') && !isCOP) {
+    return NextResponse.redirect(new URL('/forbidden', request.url));
+  }
+
+  if (isCOP && pathname === '/framework') {
+    return NextResponse.redirect(new URL('/forbidden', request.url));
+  }
+
+
+  if (roleGroup === "false" && pathname !== '/' && pathname !== '/framework') {
+    const loginUrl = new URL('/', request.url);
+    return NextResponse.redirect(loginUrl);
+  }
+
+
+  // Protect routes based on the is_agreement_agreed
+  const restrictedRoutes: Record<string, string[]> = {
+    'false': ['/chat'],
+    'true': ['/framework'],
+    // Add more roles and their restricted routes here
+  };
+
+  if (roleGroup && restrictedRoutes[roleGroup]?.includes(pathname)) {
+    const forbiddenUrl = new URL('/forbidden', request.url);
+    return NextResponse.redirect(forbiddenUrl);
+  }
+
+  // Redirect roleGroup "0" to "/framework" if not already there
+  if (roleGroup === '0' && pathname !== '/framework') {
+    const frameworkUrl = new URL('/framework', request.url);
+    return NextResponse.redirect(frameworkUrl);
+  }
+
+  return NextResponse.next();
+}
+
+// Specify the routes to apply the middleware to
+export const config = {
+  matcher: ["/((?!.*\\..*|_next).*)", "/", "/(api|trpc)(.*)"],
+};
